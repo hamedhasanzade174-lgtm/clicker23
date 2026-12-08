@@ -1,8 +1,10 @@
 package com.example.clickpro
 
 import android.app.Service
+import android.content.Context
 import android.content.Intent
 import android.graphics.PixelFormat
+import android.graphics.PointF
 import android.os.Build
 import android.os.IBinder
 import android.view.Gravity
@@ -11,25 +13,34 @@ import android.view.MotionEvent
 import android.view.View
 import android.view.WindowManager
 import android.widget.Button
+import android.widget.TextView
 import android.widget.Toast
 import kotlinx.coroutines.*
+import java.text.SimpleDateFormat
+import java.util.*
 
 class FloatingService : Service() {
 
     private lateinit var windowManager: WindowManager
-    private lateinit var floatingView: View
+    private lateinit var panelView: View
+    
+    private val targetPoints = mutableListOf<PointF>()
+    private val targetViews = mutableListOf<View>()
+    
     private var isClicking = false
-    private var targetX = 500f
-    private var targetY = 1000f
     private var clickJob: Job? = null
+    private var timeOffset = 0L
 
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onCreate() {
         super.onCreate()
         windowManager = getSystemService(WINDOW_SERVICE) as WindowManager
-        floatingView = LayoutInflater.from(this).inflate(R.layout.floating_layout, null)
+        setupControlPanel()
+    }
 
+    private fun setupControlPanel() {
+        panelView = LayoutInflater.from(this).inflate(R.layout.floating_layout, null)
         val params = WindowManager.LayoutParams(
             WindowManager.LayoutParams.WRAP_CONTENT,
             WindowManager.LayoutParams.WRAP_CONTENT,
@@ -38,45 +49,57 @@ class FloatingService : Service() {
             PixelFormat.TRANSLUCENT
         )
         params.gravity = Gravity.TOP or Gravity.START
-        params.x = 100
-        params.y = 200
+        params.x = 50
+        params.y = 150
+        windowManager.addView(panelView, params)
 
-        windowManager.addView(floatingView, params)
+        val btnAdd = panelView.findViewById<Button>(R.id.btnFloatAdd)
+        val btnRemove = panelView.findViewById<Button>(R.id.btnFloatRemove)
+        val btnPlay = panelView.findViewById<Button>(R.id.btnFloatPlay)
+        val btnStop = panelView.findViewById<Button>(R.id.btnFloatStop)
 
-        val btnSelect = floatingView.findViewById<Button>(R.id.btnFloatSelect)
-        val btnPlay = floatingView.findViewById<Button>(R.id.btnFloatPlay)
-        val btnStop = floatingView.findViewById<Button>(R.id.btnFloatStop)
+        btnAdd.setOnClickListener { addTargetPoint() }
+        btnRemove.setOnClickListener { removeTargetPoint() }
 
-        // دکمه انتخاب نقطه (فعلاً مقدار تست)
-        btnSelect.setOnClickListener {
-            Toast.makeText(this, "نقطه هدف تنظیم شد", Toast.LENGTH_SHORT).show()
-            targetX = 540f
-            targetY = 1200f
-        }
-
-        // دکمه شروع
         btnPlay.setOnClickListener {
             if (isClicking) return@setOnClickListener
-            isClicking = true
-            Toast.makeText(this, "شروع عملیات کلیک", Toast.LENGTH_SHORT).show()
-            
-            clickJob = CoroutineScope(Dispatchers.Default).launch {
-                while (isClicking) {
-                    AutoClickService.instance?.performClick(targetX, targetY)
-                    delay(334) // فاصله کلیک‌ها
-                }
+            if (targetPoints.isEmpty()) {
+                Toast.makeText(this, "ابتدا با دکمه + نقطه اضافه کنید", Toast.LENGTH_SHORT).show()
+                return@setOnClickListener
             }
+            startClicking()
         }
 
-        // دکمه توقف
         btnStop.setOnClickListener {
-            isClicking = false
-            clickJob?.cancel()
-            Toast.makeText(this, "توقف عملیات", Toast.LENGTH_SHORT).show()
+            stopClicking()
         }
 
-        // منطق جابه‌جایی کادر با انگشت
-        floatingView.setOnTouchListener(object : View.OnTouchListener {
+        makeViewDraggable(panelView, params)
+    }
+
+    private fun addTargetPoint() {
+        val targetView = TextView(this)
+        targetView.text = (targetPoints.size + 1).toString()
+        targetView.setTextColor(android.graphics.Color.WHITE)
+        targetView.textSize = 16f
+        targetView.gravity = Gravity.CENTER
+        targetView.setBackgroundResource(R.drawable.target_circle)
+
+        val params = WindowManager.LayoutParams(
+            120, 120,
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY else WindowManager.LayoutParams.TYPE_PHONE,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL,
+            PixelFormat.TRANSLUCENT
+        )
+        params.gravity = Gravity.TOP or Gravity.START
+        params.x = 400
+        params.y = 800
+
+        windowManager.addView(targetView, params)
+        targetViews.add(targetView)
+        targetPoints.add(PointF(params.x.toFloat(), params.y.toFloat()))
+
+        targetView.setOnTouchListener(object : View.OnTouchListener {
             private var initialX = 0
             private var initialY = 0
             private var initialTouchX = 0f
@@ -94,7 +117,83 @@ class FloatingService : Service() {
                     MotionEvent.ACTION_MOVE -> {
                         params.x = initialX + (event.rawX - initialTouchX).toInt()
                         params.y = initialY + (event.rawY - initialTouchY).toInt()
-                        windowManager.updateViewLayout(floatingView, params)
+                        windowManager.updateViewLayout(targetView, params)
+                        
+                        val index = targetViews.indexOf(targetView)
+                        if (index != -1) {
+                            targetPoints[index] = PointF(params.x.toFloat(), params.y.toFloat() + 80f)
+                        }
+                        return true
+                    }
+                }
+                return false
+            }
+        })
+    }
+
+    private fun removeTargetPoint() {
+        if (targetViews.isNotEmpty()) {
+            val lastView = targetViews.removeAt(targetViews.size - 1)
+            targetPoints.removeAt(targetPoints.size - 1)
+            windowManager.removeView(lastView)
+        }
+    }
+
+    private fun startClicking() {
+        val prefs = getSharedPreferences("ClickProPrefs", Context.MODE_PRIVATE)
+        val interval = prefs.getLong("interval", 334L)
+        val targetTimeStr = prefs.getString("targetTime", "00:00:00.000") ?: "00:00:00.000"
+        timeOffset = prefs.getLong("timeOffset", 0L)
+
+        isClicking = true
+        Toast.makeText(this, "شروع عملیات...", Toast.LENGTH_SHORT).show()
+
+        clickJob = CoroutineScope(Dispatchers.Default).launch {
+            val sdf = SimpleDateFormat("HH:mm:ss.SSS", Locale.getDefault())
+            
+            while (isClicking) {
+                val currentTime = System.currentTimeMillis() + timeOffset
+                val currentStr = sdf.format(Date(currentTime))
+                if (currentStr >= targetTimeStr) break
+                delay(1)
+            }
+
+            while (isClicking) {
+                for (point in targetPoints) {
+                    if (!isClicking) break
+                    AutoClickService.instance?.performClick(point.x, point.y)
+                    delay(interval)
+                }
+            }
+        }
+    }
+
+    private fun stopClicking() {
+        isClicking = false
+        clickJob?.cancel()
+        Toast.makeText(this, "عملیات متوقف شد", Toast.LENGTH_SHORT).show()
+    }
+
+    private fun makeViewDraggable(view: View, params: WindowManager.LayoutParams) {
+        view.setOnTouchListener(object : View.OnTouchListener {
+            private var initialX = 0
+            private var initialY = 0
+            private var initialTouchX = 0f
+            private var initialTouchY = 0f
+
+            override fun onTouch(v: View?, event: MotionEvent): Boolean {
+                when (event.action) {
+                    MotionEvent.ACTION_DOWN -> {
+                        initialX = params.x
+                        initialY = params.y
+                        initialTouchX = event.rawX
+                        initialTouchY = event.rawY
+                        return true
+                    }
+                    MotionEvent.ACTION_MOVE -> {
+                        params.x = initialX + (event.rawX - initialTouchX).toInt()
+                        params.y = initialY + (event.rawY - initialTouchY).toInt()
+                        windowManager.updateViewLayout(view, params)
                         return true
                     }
                 }
@@ -105,8 +204,10 @@ class FloatingService : Service() {
 
     override fun onDestroy() {
         super.onDestroy()
-        if (floatingView != null) windowManager.removeView(floatingView)
-        isClicking = false
-        clickJob?.cancel()
+        stopClicking()
+        if (::panelView.isInitialized) windowManager.removeView(panelView)
+        for (view in targetViews) {
+            windowManager.removeView(view)
+        }
     }
 }
