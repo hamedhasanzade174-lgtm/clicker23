@@ -30,19 +30,13 @@ class MainActivity : AppCompatActivity() {
         val tvTime = findViewById<TextView>(R.id.tvTime)
         val tvDiff = findViewById<TextView>(R.id.tvDiff)
         val btnSync = findViewById<Button>(R.id.btnSync)
+        val btnConfirm = findViewById<Button>(R.id.btnConfirm)
         val btnSelectTarget = findViewById<Button>(R.id.btnSelectTarget)
         val etInterval = findViewById<EditText>(R.id.etInterval)
         val etHour = findViewById<EditText>(R.id.etHour)
         val etMin = findViewById<EditText>(R.id.etMin)
         val etSec = findViewById<EditText>(R.id.etSec)
         val etMs = findViewById<EditText>(R.id.etMs)
-        val btnStart = findViewById<Button>(R.id.btnStart)
-        val btnStop = findViewById<Button>(R.id.btnStop)
-
-        btnStart.visibility = android.view.View.GONE
-        btnStop.visibility = android.view.View.GONE
-
-        btnSelectTarget.text = "نمایش کادر شناور (Floating Panel)"
 
         coroutineScope.launch {
             while (true) {
@@ -76,20 +70,8 @@ class MainActivity : AppCompatActivity() {
             }
         }
 
-        btnSelectTarget.setOnClickListener {
-            if (AutoClickService.instance == null) {
-                Toast.makeText(this, "ابتدا در تنظیمات، دسترسی کلیک خودکار را فعال کنید", Toast.LENGTH_LONG).show()
-                startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
-                return@setOnClickListener
-            }
-            
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && !Settings.canDrawOverlays(this)) {
-                Toast.makeText(this, "لطفا دسترسی نمایش روی برنامه‌های دیگر را بدهید", Toast.LENGTH_LONG).show()
-                val intent = Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName"))
-                startActivity(intent)
-                return@setOnClickListener
-            }
-
+        // دکمه تایید تنظیمات
+        btnConfirm.setOnClickListener {
             val interval = etInterval.text.toString().toLongOrNull() ?: 334L
             val h = etHour.text.toString().toIntOrNull() ?: 0
             val m = etMin.text.toString().toIntOrNull() ?: 0
@@ -103,6 +85,23 @@ class MainActivity : AppCompatActivity() {
                 putString("targetTime", targetTimeStr)
                 putLong("timeOffset", timeOffset)
                 apply()
+            }
+            Toast.makeText(this, "تنظیمات با موفقیت ذخیره شد", Toast.LENGTH_SHORT).show()
+        }
+
+        // دکمه نمایش کادر شناور
+        btnSelectTarget.setOnClickListener {
+            if (AutoClickService.instance == null) {
+                Toast.makeText(this, "ابتدا در تنظیمات، دسترسی کلیک خودکار را فعال کنید", Toast.LENGTH_LONG).show()
+                startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+                return@setOnClickListener
+            }
+            
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && !Settings.canDrawOverlays(this)) {
+                Toast.makeText(this, "لطفا دسترسی نمایش روی برنامه‌های دیگر را بدهید", Toast.LENGTH_LONG).show()
+                val intent = Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName"))
+                startActivity(intent)
+                return@setOnClickListener
             }
 
             startService(Intent(this, FloatingService::class.java))
