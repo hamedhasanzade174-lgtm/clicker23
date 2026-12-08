@@ -10,7 +10,7 @@
         android:id="@+id/tvTime"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:text="زمان مرجع: --:--:--"
+        android:text="زمان مرجع: --:--:--.---"
         android:textSize="20sp"
         android:textStyle="bold"
         android:gravity="center"
@@ -32,23 +32,6 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:text="اختلاف: همگام نشده"
-        android:gravity="center"
-        android:layout_marginTop="5dp"/>
-
-    <Button
-        android:id="@+id/btnSelectTarget"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:text="انتخاب دکمه هدف (X و Y)"
-        android:layout_marginTop="20dp"
-        android:backgroundTint="#E68A26"
-        android:textColor="#FFFFFF"/>
-
-    <TextView
-        android:id="@+id/tvTarget"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:text="هدف ثبت نشده"
         android:gravity="center"
         android:layout_marginTop="5dp"/>
 
@@ -107,35 +90,29 @@
             android:inputType="number" />
     </LinearLayout>
 
-    <!-- دکمه‌های عملیات -->
-    <LinearLayout
+    <!-- دکمه تایید جدید -->
+    <Button
+        android:id="@+id/btnConfirm"
         android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:orientation="horizontal"
-        android:layout_marginTop="30dp">
+        android:layout_height="50dp"
+        android:text="۱. تایید تنظیمات زمان و فاصله"
+        android:layout_marginTop="20dp"
+        android:backgroundTint="#2196F3"
+        android:textColor="#FFFFFF"
+        android:textStyle="bold"/>
 
-        <Button
-            android:id="@+id/btnStop"
-            android:layout_width="0dp"
-            android:layout_weight="1"
-            android:layout_height="60dp"
-            android:text="توقف"
-            android:layout_marginEnd="10dp"
-            android:backgroundTint="#C43A32"
-            android:textColor="#FFFFFF"
-            android:textSize="18sp"
-            android:textStyle="bold"/>
+    <Button
+        android:id="@+id/btnSelectTarget"
+        android:layout_width="match_parent"
+        android:layout_height="50dp"
+        android:text="۲. نمایش کادر شناور (Floating Panel)"
+        android:layout_marginTop="10dp"
+        android:backgroundTint="#E68A26"
+        android:textColor="#FFFFFF"
+        android:textStyle="bold"/>
 
-        <Button
-            android:id="@+id/btnStart"
-            android:layout_width="0dp"
-            android:layout_weight="2"
-            android:layout_height="60dp"
-            android:text="شروع عملیات"
-            android:backgroundTint="#2E9E5F"
-            android:textColor="#FFFFFF"
-            android:textSize="18sp"
-            android:textStyle="bold"/>
-    </LinearLayout>
+    <!-- دکمه‌های مخفی شده که در پس زمینه هستند -->
+    <Button android:id="@+id/btnStart" android:layout_width="0dp" android:layout_height="0dp" android:visibility="gone"/>
+    <Button android:id="@+id/btnStop" android:layout_width="0dp" android:layout_height="0dp" android:visibility="gone"/>
 
 </LinearLayout>
