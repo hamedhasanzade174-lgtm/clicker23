@@ -32,11 +32,17 @@ class MainActivity : AppCompatActivity() {
         val btnSync = findViewById<Button>(R.id.btnSync)
         val btnConfirm = findViewById<Button>(R.id.btnConfirm)
         val btnSelectTarget = findViewById<Button>(R.id.btnSelectTarget)
+        
         val etInterval = findViewById<EditText>(R.id.etInterval)
         val etHour = findViewById<EditText>(R.id.etHour)
         val etMin = findViewById<EditText>(R.id.etMin)
         val etSec = findViewById<EditText>(R.id.etSec)
         val etMs = findViewById<EditText>(R.id.etMs)
+        
+        val etEndHour = findViewById<EditText>(R.id.etEndHour)
+        val etEndMin = findViewById<EditText>(R.id.etEndMin)
+        val etEndSec = findViewById<EditText>(R.id.etEndSec)
+        val etEndMs = findViewById<EditText>(R.id.etEndMs)
 
         coroutineScope.launch {
             while (true) {
@@ -70,26 +76,32 @@ class MainActivity : AppCompatActivity() {
             }
         }
 
-        // دکمه تایید تنظیمات
         btnConfirm.setOnClickListener {
             val interval = etInterval.text.toString().toLongOrNull() ?: 334L
-            val h = etHour.text.toString().toIntOrNull() ?: 0
-            val m = etMin.text.toString().toIntOrNull() ?: 0
-            val s = etSec.text.toString().toIntOrNull() ?: 0
-            val ms = etMs.text.toString().toIntOrNull() ?: 0
-            val targetTimeStr = String.format("%02d:%02d:%02d.%03d", h, m, s, ms)
+            
+            val sh = etHour.text.toString().toIntOrNull() ?: 0
+            val sm = etMin.text.toString().toIntOrNull() ?: 0
+            val ss = etSec.text.toString().toIntOrNull() ?: 0
+            val sms = etMs.text.toString().toIntOrNull() ?: 0
+            val startTimeStr = String.format("%02d:%02d:%02d.%03d", sh, sm, ss, sms)
+            
+            val eh = etEndHour.text.toString().toIntOrNull() ?: 0
+            val em = etEndMin.text.toString().toIntOrNull() ?: 0
+            val es = etEndSec.text.toString().toIntOrNull() ?: 0
+            val ems = etEndMs.text.toString().toIntOrNull() ?: 0
+            val endTimeStr = String.format("%02d:%02d:%02d.%03d", eh, em, es, ems)
 
             val prefs = getSharedPreferences("ClickProPrefs", Context.MODE_PRIVATE)
             prefs.edit().apply {
                 putLong("interval", interval)
-                putString("targetTime", targetTimeStr)
+                putString("startTime", startTimeStr)
+                putString("endTime", endTimeStr)
                 putLong("timeOffset", timeOffset)
                 apply()
             }
-            Toast.makeText(this, "تنظیمات با موفقیت ذخیره شد", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, "تنظیمات ذخیره شد", Toast.LENGTH_SHORT).show()
         }
 
-        // دکمه نمایش کادر شناور
         btnSelectTarget.setOnClickListener {
             if (AutoClickService.instance == null) {
                 Toast.makeText(this, "ابتدا در تنظیمات، دسترسی کلیک خودکار را فعال کنید", Toast.LENGTH_LONG).show()
@@ -105,7 +117,7 @@ class MainActivity : AppCompatActivity() {
             }
 
             startService(Intent(this, FloatingService::class.java))
-            Toast.makeText(this, "کادر شناور فعال شد. برنامه را ببندید", Toast.LENGTH_LONG).show()
+            Toast.makeText(this, "کادر شناور فعال شد", Toast.LENGTH_LONG).show()
             moveTaskToBack(true) 
         }
     }
