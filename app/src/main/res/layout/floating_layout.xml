@@ -3,31 +3,47 @@
     android:layout_width="wrap_content"
     android:layout_height="wrap_content"
     android:orientation="horizontal"
-    android:background="#80000000"
+    android:background="#99000000"
     android:padding="8dp"
     android:gravity="center">
 
     <Button
-        android:id="@+id/btnFloatSelect"
-        android:layout_width="50dp"
-        android:layout_height="50dp"
-        android:text="🎯"
+        android:id="@+id/btnFloatAdd"
+        android:layout_width="40dp"
+        android:layout_height="40dp"
+        android:text="+"
+        android:textSize="18sp"
+        android:backgroundTint="#3B82F6"
+        android:textColor="#FFF"
+        android:layout_marginEnd="5dp"/>
+
+    <Button
+        android:id="@+id/btnFloatRemove"
+        android:layout_width="40dp"
+        android:layout_height="40dp"
+        android:text="-"
+        android:textSize="18sp"
         android:backgroundTint="#E68A26"
+        android:textColor="#FFF"
         android:layout_marginEnd="5dp"/>
 
     <Button
         android:id="@+id/btnFloatPlay"
-        android:layout_width="50dp"
-        android:layout_height="50dp"
+        android:layout_width="40dp"
+        android:layout_height="40dp"
         android:text="▶"
+        android:textSize="18sp"
         android:backgroundTint="#2E9E5F"
+        android:textColor="#FFF"
         android:layout_marginEnd="5dp"/>
 
     <Button
         android:id="@+id/btnFloatStop"
-        android:layout_width="50dp"
-        android:layout_height="50dp"
+        android:layout_width="40dp"
+        android:layout_height="40dp"
         android:text="⏹"
-        android:backgroundTint="#C43A32"/>
+        android:textSize="18dp"
+        android:backgroundTint="#C43A32"
+        android:textColor="#FFF"/>
 
 </LinearLayout>
