@@ -27,6 +27,9 @@ class FloatingService : Service() {
     private var clickJob: Job? = null
     private var timeOffset = 0L
 
+    // ذخیره مختصات برای زمان کلیک
+    private val clickPoints = mutableListOf<Pair<Float, Float>>()
+
     private fun parseTimeToMillis(timeStr: String): Long {
         val parts = timeStr.split(":", ".")
         if (parts.size < 4) return 0L
@@ -71,11 +74,11 @@ class FloatingService : Service() {
         btnPlay.setOnClickListener {
             if (isClicking) return@setOnClickListener
             if (targetViews.isEmpty()) {
-                Toast.makeText(this, "ابتدا با دکمه + نقطه اضافه کنید", Toast.LENGTH_SHORT).show()
+                Toast.makeText(this, "ابتدا نقطه اضافه کنید", Toast.LENGTH_SHORT).show()
                 return@setOnClickListener
             }
             if (AutoClickService.instance == null) {
-                Toast.makeText(this, "دسترسی کلیک خودکار قطع شده است. برنامه را باز کنید", Toast.LENGTH_LONG).show()
+                Toast.makeText(this, "دسترسی کلیک قطع است. به تنظیمات بروید", Toast.LENGTH_LONG).show()
                 return@setOnClickListener
             }
             startClicking()
@@ -118,6 +121,9 @@ class FloatingService : Service() {
             private var initialTouchY = 0f
 
             override fun onTouch(v: View?, event: MotionEvent): Boolean {
+                // اگر در حال کلیک هستیم، اجازه جابه‌جایی نده
+                if (isClicking) return false 
+                
                 when (event.action) {
                     MotionEvent.ACTION_DOWN -> {
                         initialX = params.x
@@ -156,17 +162,22 @@ class FloatingService : Service() {
         val endMillis = parseTimeToMillis(endTimeStr)
 
         isClicking = true
-        Toast.makeText(this, "در انتظار زمان شروع...", Toast.LENGTH_SHORT).show()
-
-        // 🔥🔥 تغییر مهم: غیرفعال کردن لمس دایره‌ها هنگام کلیک تا کلیک به برنامه زیرین برود
+        
+        // ۱. ذخیره مختصات و پنهان کردن کامل دایره‌ها
+        clickPoints.clear()
         for (view in targetViews) {
-            val params = view.layoutParams as WindowManager.LayoutParams
-            params.flags = WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
-            windowManager.updateViewLayout(view, params)
+            val location = IntArray(2)
+            view.getLocationOnScreen(location)
+            clickPoints.add(Pair(location[0] + view.width / 2f, location[1] + view.height / 2f))
+            
+            // پنهان کردن دایره (کاملاً نامرئی)
+            view.visibility = View.GONE 
         }
 
+        Toast.makeText(this, "در انتظار زمان شروع...", Toast.LENGTH_SHORT).show()
+
         clickJob = CoroutineScope(Dispatchers.Default).launch {
-            // ۱. انتظار برای زمان شروع
+            // ۲. انتظار برای زمان شروع
             while (isClicking) {
                 val currentTime = System.currentTimeMillis() + timeOffset
                 val cal = Calendar.getInstance()
@@ -181,8 +192,11 @@ class FloatingService : Service() {
             withContext(Dispatchers.Main) {
                 Toast.makeText(this@FloatingService, "شروع کلیک!", Toast.LENGTH_SHORT).show()
             }
+            
+            // تاخیر کوچک برای اینکه سیستم پنهان شدن دایره‌ها را پردازش کند
+            delay(100)
 
-            // ۲. حلقه کلیک روی تمام نقاط
+            // ۳. حلقه کلیک
             while (isClicking) {
                 val currentTime = System.currentTimeMillis() + timeOffset
                 val cal = Calendar.getInstance()
@@ -194,15 +208,9 @@ class FloatingService : Service() {
                     break
                 }
 
-                for (view in targetViews) {
+                for (point in clickPoints) {
                     if (!isClicking) break
-                    
-                    val location = IntArray(2)
-                    view.getLocationOnScreen(location)
-                    val centerX = location[0] + view.width / 2f
-                    val centerY = location[1] + view.height / 2f
-                    
-                    AutoClickService.instance?.performClick(centerX, centerY)
+                    AutoClickService.instance?.performClick(point.first, point.second)
                     delay(interval)
                 }
             }
@@ -215,11 +223,9 @@ class FloatingService : Service() {
             clickJob?.cancel()
             Toast.makeText(this, "عملیات متوقف شد", Toast.LENGTH_SHORT).show()
             
-            // 🔥🔥 تغییر مهم: دایره‌ها را دوباره قابل لمس کردن تا کاربر بتواند جابه‌جا کند
+            // ۴. نمایش مجدد دایره‌ها برای تنظیم مجدد
             for (view in targetViews) {
-                val params = view.layoutParams as WindowManager.LayoutParams
-                params.flags = WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL
-                windowManager.updateViewLayout(view, params)
+                view.visibility = View.VISIBLE
             }
         }
     }
