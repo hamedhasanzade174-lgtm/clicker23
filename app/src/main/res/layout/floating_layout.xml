@@ -42,8 +42,19 @@
         android:layout_width="40dp"
         android:layout_height="40dp"
         android:text="⏹"
-        android:textSize="18dp"
+        android:textSize="18sp"
         android:backgroundTint="#C43A32"
+        android:textColor="#FFF"
+        android:layout_marginEnd="5dp"/>
+
+    <!-- دکمه خروج از برنامه -->
+    <Button
+        android:id="@+id/btnFloatExit"
+        android:layout_width="40dp"
+        android:layout_height="40dp"
+        android:text="✖"
+        android:textSize="18sp"
+        android:backgroundTint="#555555"
         android:textColor="#FFF"/>
 
 </LinearLayout>
