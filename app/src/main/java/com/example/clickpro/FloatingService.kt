@@ -4,7 +4,6 @@ import android.app.Service
 import android.content.Context
 import android.content.Intent
 import android.graphics.PixelFormat
-import android.graphics.PointF
 import android.os.Build
 import android.os.IBinder
 import android.view.Gravity
@@ -16,18 +15,28 @@ import android.widget.Button
 import android.widget.TextView
 import android.widget.Toast
 import kotlinx.coroutines.*
-import java.text.SimpleDateFormat
 import java.util.*
 
 class FloatingService : Service() {
 
     private lateinit var windowManager: WindowManager
     private lateinit var panelView: View
-    
     private val targetViews = mutableListOf<View>()
+    
     private var isClicking = false
     private var clickJob: Job? = null
     private var timeOffset = 0L
+
+    // تبدیل رشته زمان به میلی‌ثانیه از ابتدای روز
+    private fun parseTimeToMillis(timeStr: String): Long {
+        val parts = timeStr.split(":", ".")
+        if (parts.size < 4) return 0L
+        val h = parts[0].toLongOrNull() ?: 0L
+        val m = parts[1].toLongOrNull() ?: 0L
+        val s = parts[2].toLongOrNull() ?: 0L
+        val ms = parts[3].toLongOrNull() ?: 0L
+        return h * 3600000L + m * 60000L + s * 1000L + ms
+    }
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -66,12 +75,14 @@ class FloatingService : Service() {
                 Toast.makeText(this, "ابتدا با دکمه + نقطه اضافه کنید", Toast.LENGTH_SHORT).show()
                 return@setOnClickListener
             }
+            if (AutoClickService.instance == null) {
+                Toast.makeText(this, "دسترسی کلیک خودکار قطع شده است. برنامه را باز کنید", Toast.LENGTH_LONG).show()
+                return@setOnClickListener
+            }
             startClicking()
         }
 
         btnStop.setOnClickListener { stopClicking() }
-
-        // خروج کامل از کادر شناور
         btnExit.setOnClickListener {
             stopClicking()
             stopSelf()
@@ -82,7 +93,6 @@ class FloatingService : Service() {
 
     private fun addTargetPoint() {
         val targetView = TextView(this)
-        // علامت + در مرکز دایره
         targetView.text = "+"
         targetView.setTextColor(android.graphics.Color.WHITE)
         targetView.textSize = 28f
@@ -90,7 +100,7 @@ class FloatingService : Service() {
         targetView.setBackgroundResource(R.drawable.target_circle)
 
         val params = WindowManager.LayoutParams(
-            120, 120, // اندازه دایره
+            120, 120,
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY else WindowManager.LayoutParams.TYPE_PHONE,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL,
             PixelFormat.TRANSLUCENT
@@ -139,45 +149,67 @@ class FloatingService : Service() {
     private fun startClicking() {
         val prefs = getSharedPreferences("ClickProPrefs", Context.MODE_PRIVATE)
         val interval = prefs.getLong("interval", 334L)
-        val targetTimeStr = prefs.getString("targetTime", "00:00:00.000") ?: "00:00:00.000"
+        val startTimeStr = prefs.getString("startTime", "00:00:00.000") ?: "00:00:00.000"
+        val endTimeStr = prefs.getString("endTime", "23:59:59.999") ?: "23:59:59.999"
         timeOffset = prefs.getLong("timeOffset", 0L)
 
+        val targetMillis = parseTimeToMillis(startTimeStr)
+        val endMillis = parseTimeToMillis(endTimeStr)
+
         isClicking = true
-        Toast.makeText(this, "شروع عملیات...", Toast.LENGTH_SHORT).show()
+        Toast.makeText(this, "در انتظار زمان شروع...", Toast.LENGTH_SHORT).show()
 
         clickJob = CoroutineScope(Dispatchers.Default).launch {
-            val sdf = SimpleDateFormat("HH:mm:ss.SSS", Locale.getDefault())
-            
-            // ۱. انتظار برای زمان دقیق
+            // ۱. انتظار برای زمان شروع (با محاسبه ریاضی دقیق)
             while (isClicking) {
                 val currentTime = System.currentTimeMillis() + timeOffset
-                val currentStr = sdf.format(Date(currentTime))
-                if (currentStr >= targetTimeStr) break
-                delay(1)
+                val cal = Calendar.getInstance()
+                cal.timeInMillis = currentTime
+                val currentMillis = cal.get(Calendar.HOUR_OF_DAY) * 3600000L + cal.get(Calendar.MINUTE) * 60000L + cal.get(Calendar.SECOND) * 1000L + cal.get(Calendar.MILLISECOND)
+
+                if (currentMillis >= targetMillis) break
+                delay(1) // دقت 1 میلی‌ثانیه
             }
 
-            // ۲. حلقه کلیک روی تمام نقاط
+            if (!isClicking) return@launch
+            withContext(Dispatchers.Main) {
+                Toast.makeText(this@FloatingService, "شروع کلیک!", Toast.LENGTH_SHORT).show()
+            }
+
+            // ۲. حلقه کلیک روی تمام نقاط تا زمان پایان
             while (isClicking) {
+                val currentTime = System.currentTimeMillis() + timeOffset
+                val cal = Calendar.getInstance()
+                cal.timeInMillis = currentTime
+                val currentMillis = cal.get(Calendar.HOUR_OF_DAY) * 3600000L + cal.get(Calendar.MINUTE) * 60000L + cal.get(Calendar.SECOND) * 1000L + cal.get(Calendar.MILLISECOND)
+
+                // اگر به زمان پایان رسیدیم، متوقف شو
+                if (currentMillis > endMillis) {
+                    withContext(Dispatchers.Main) { stopClicking() }
+                    break
+                }
+
                 for (view in targetViews) {
                     if (!isClicking) break
                     
-                    // محاسبه دقیق مختصات مرکز دایره روی صفحه نمایش
                     val location = IntArray(2)
                     view.getLocationOnScreen(location)
                     val centerX = location[0] + view.width / 2f
                     val centerY = location[1] + view.height / 2f
                     
                     AutoClickService.instance?.performClick(centerX, centerY)
-                    delay(interval) // فاصله بین کلیک‌ها
+                    delay(interval)
                 }
             }
         }
     }
 
     private fun stopClicking() {
-        isClicking = false
-        clickJob?.cancel()
-        Toast.makeText(this, "عملیات متوقف شد", Toast.LENGTH_SHORT).show()
+        if (isClicking) {
+            isClicking = false
+            clickJob?.cancel()
+            Toast.makeText(this, "عملیات متوقف شد", Toast.LENGTH_SHORT).show()
+        }
     }
 
     private fun makeViewDraggable(view: View, params: WindowManager.LayoutParams) {
