@@ -24,9 +24,7 @@ class FloatingService : Service() {
     private lateinit var windowManager: WindowManager
     private lateinit var panelView: View
     
-    private val targetPoints = mutableListOf<PointF>()
     private val targetViews = mutableListOf<View>()
-    
     private var isClicking = false
     private var clickJob: Job? = null
     private var timeOffset = 0L
@@ -57,21 +55,26 @@ class FloatingService : Service() {
         val btnRemove = panelView.findViewById<Button>(R.id.btnFloatRemove)
         val btnPlay = panelView.findViewById<Button>(R.id.btnFloatPlay)
         val btnStop = panelView.findViewById<Button>(R.id.btnFloatStop)
+        val btnExit = panelView.findViewById<Button>(R.id.btnFloatExit)
 
         btnAdd.setOnClickListener { addTargetPoint() }
         btnRemove.setOnClickListener { removeTargetPoint() }
 
         btnPlay.setOnClickListener {
             if (isClicking) return@setOnClickListener
-            if (targetPoints.isEmpty()) {
+            if (targetViews.isEmpty()) {
                 Toast.makeText(this, "ابتدا با دکمه + نقطه اضافه کنید", Toast.LENGTH_SHORT).show()
                 return@setOnClickListener
             }
             startClicking()
         }
 
-        btnStop.setOnClickListener {
+        btnStop.setOnClickListener { stopClicking() }
+
+        // خروج کامل از کادر شناور
+        btnExit.setOnClickListener {
             stopClicking()
+            stopSelf()
         }
 
         makeViewDraggable(panelView, params)
@@ -79,14 +82,15 @@ class FloatingService : Service() {
 
     private fun addTargetPoint() {
         val targetView = TextView(this)
-        targetView.text = (targetPoints.size + 1).toString()
+        // علامت + در مرکز دایره
+        targetView.text = "+"
         targetView.setTextColor(android.graphics.Color.WHITE)
-        targetView.textSize = 16f
+        targetView.textSize = 28f
         targetView.gravity = Gravity.CENTER
         targetView.setBackgroundResource(R.drawable.target_circle)
 
         val params = WindowManager.LayoutParams(
-            120, 120,
+            120, 120, // اندازه دایره
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY else WindowManager.LayoutParams.TYPE_PHONE,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL,
             PixelFormat.TRANSLUCENT
@@ -97,7 +101,6 @@ class FloatingService : Service() {
 
         windowManager.addView(targetView, params)
         targetViews.add(targetView)
-        targetPoints.add(PointF(params.x.toFloat(), params.y.toFloat()))
 
         targetView.setOnTouchListener(object : View.OnTouchListener {
             private var initialX = 0
@@ -118,11 +121,6 @@ class FloatingService : Service() {
                         params.x = initialX + (event.rawX - initialTouchX).toInt()
                         params.y = initialY + (event.rawY - initialTouchY).toInt()
                         windowManager.updateViewLayout(targetView, params)
-                        
-                        val index = targetViews.indexOf(targetView)
-                        if (index != -1) {
-                            targetPoints[index] = PointF(params.x.toFloat(), params.y.toFloat() + 80f)
-                        }
                         return true
                     }
                 }
@@ -134,7 +132,6 @@ class FloatingService : Service() {
     private fun removeTargetPoint() {
         if (targetViews.isNotEmpty()) {
             val lastView = targetViews.removeAt(targetViews.size - 1)
-            targetPoints.removeAt(targetPoints.size - 1)
             windowManager.removeView(lastView)
         }
     }
@@ -151,6 +148,7 @@ class FloatingService : Service() {
         clickJob = CoroutineScope(Dispatchers.Default).launch {
             val sdf = SimpleDateFormat("HH:mm:ss.SSS", Locale.getDefault())
             
+            // ۱. انتظار برای زمان دقیق
             while (isClicking) {
                 val currentTime = System.currentTimeMillis() + timeOffset
                 val currentStr = sdf.format(Date(currentTime))
@@ -158,11 +156,19 @@ class FloatingService : Service() {
                 delay(1)
             }
 
+            // ۲. حلقه کلیک روی تمام نقاط
             while (isClicking) {
-                for (point in targetPoints) {
+                for (view in targetViews) {
                     if (!isClicking) break
-                    AutoClickService.instance?.performClick(point.x, point.y)
-                    delay(interval)
+                    
+                    // محاسبه دقیق مختصات مرکز دایره روی صفحه نمایش
+                    val location = IntArray(2)
+                    view.getLocationOnScreen(location)
+                    val centerX = location[0] + view.width / 2f
+                    val centerY = location[1] + view.height / 2f
+                    
+                    AutoClickService.instance?.performClick(centerX, centerY)
+                    delay(interval) // فاصله بین کلیک‌ها
                 }
             }
         }
