@@ -27,7 +27,6 @@ class FloatingService : Service() {
     private var clickJob: Job? = null
     private var timeOffset = 0L
 
-    // تبدیل رشته زمان به میلی‌ثانیه از ابتدای روز
     private fun parseTimeToMillis(timeStr: String): Long {
         val parts = timeStr.split(":", ".")
         if (parts.size < 4) return 0L
@@ -159,8 +158,15 @@ class FloatingService : Service() {
         isClicking = true
         Toast.makeText(this, "در انتظار زمان شروع...", Toast.LENGTH_SHORT).show()
 
+        // 🔥🔥 تغییر مهم: غیرفعال کردن لمس دایره‌ها هنگام کلیک تا کلیک به برنامه زیرین برود
+        for (view in targetViews) {
+            val params = view.layoutParams as WindowManager.LayoutParams
+            params.flags = WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
+            windowManager.updateViewLayout(view, params)
+        }
+
         clickJob = CoroutineScope(Dispatchers.Default).launch {
-            // ۱. انتظار برای زمان شروع (با محاسبه ریاضی دقیق)
+            // ۱. انتظار برای زمان شروع
             while (isClicking) {
                 val currentTime = System.currentTimeMillis() + timeOffset
                 val cal = Calendar.getInstance()
@@ -168,7 +174,7 @@ class FloatingService : Service() {
                 val currentMillis = cal.get(Calendar.HOUR_OF_DAY) * 3600000L + cal.get(Calendar.MINUTE) * 60000L + cal.get(Calendar.SECOND) * 1000L + cal.get(Calendar.MILLISECOND)
 
                 if (currentMillis >= targetMillis) break
-                delay(1) // دقت 1 میلی‌ثانیه
+                delay(1)
             }
 
             if (!isClicking) return@launch
@@ -176,14 +182,13 @@ class FloatingService : Service() {
                 Toast.makeText(this@FloatingService, "شروع کلیک!", Toast.LENGTH_SHORT).show()
             }
 
-            // ۲. حلقه کلیک روی تمام نقاط تا زمان پایان
+            // ۲. حلقه کلیک روی تمام نقاط
             while (isClicking) {
                 val currentTime = System.currentTimeMillis() + timeOffset
                 val cal = Calendar.getInstance()
                 cal.timeInMillis = currentTime
                 val currentMillis = cal.get(Calendar.HOUR_OF_DAY) * 3600000L + cal.get(Calendar.MINUTE) * 60000L + cal.get(Calendar.SECOND) * 1000L + cal.get(Calendar.MILLISECOND)
 
-                // اگر به زمان پایان رسیدیم، متوقف شو
                 if (currentMillis > endMillis) {
                     withContext(Dispatchers.Main) { stopClicking() }
                     break
@@ -209,6 +214,13 @@ class FloatingService : Service() {
             isClicking = false
             clickJob?.cancel()
             Toast.makeText(this, "عملیات متوقف شد", Toast.LENGTH_SHORT).show()
+            
+            // 🔥🔥 تغییر مهم: دایره‌ها را دوباره قابل لمس کردن تا کاربر بتواند جابه‌جا کند
+            for (view in targetViews) {
+                val params = view.layoutParams as WindowManager.LayoutParams
+                params.flags = WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL
+                windowManager.updateViewLayout(view, params)
+            }
         }
     }
 
