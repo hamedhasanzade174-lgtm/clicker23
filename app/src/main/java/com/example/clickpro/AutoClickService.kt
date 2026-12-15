@@ -19,25 +19,20 @@ class AutoClickService : AccessibilityService() {
     override fun onInterrupt() {}
 
     fun performClick(x: Float, y: Float) {
-        // اجرای کلیک در Main Thread
         Handler(Looper.getMainLooper()).post {
             val path = Path()
             path.moveTo(x, y)
-            // برای اینکه کلیک حتماً ثبت شود، مسیر را کمی حرکت می‌دهیم
-            path.lineTo(x, y) 
-            
+            path.lineTo(x, y)
+
             val gestureBuilder = GestureDescription.Builder()
-            // زمان 50 میلی‌ثانیه (کلیک واقعی)
-            gestureBuilder.addStroke(GestureDescription.StrokeDescription(path, 0, 50))
-            
+            // مدت زمان لمس 10 میلی‌ثانیه شد
+            gestureBuilder.addStroke(GestureDescription.StrokeDescription(path, 0, 10))
+
             val result = dispatchGesture(gestureBuilder.build(), object : GestureResultCallback() {
-                override fun onCompleted(gestureDescription: GestureDescription?) {
-                    super.onCompleted(gestureDescription)
-                }
+                override fun onCompleted(gestureDescription: GestureDescription?) {}
                 override fun onCancelled(gestureDescription: GestureDescription?) {
-                    super.onCancelled(gestureDescription)
                     Handler(Looper.getMainLooper()).post {
-                        Toast.makeText(instance, "خطا: سیستم اجازه کلیک نداد! دسترسی را چک کنید", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(instance, "خطا: سیستم اجازه کلیک نداد!", Toast.LENGTH_SHORT).show()
                     }
                 }
             }, null)
