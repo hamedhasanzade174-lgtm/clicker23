@@ -15,20 +15,20 @@ import android.widget.Button
 import android.widget.TextView
 import android.widget.Toast
 import kotlinx.coroutines.*
+import java.text.SimpleDateFormat
 import java.util.*
 
 class FloatingService : Service() {
 
     private lateinit var windowManager: WindowManager
     private lateinit var panelView: View
+    private lateinit var tvFloatingClock: TextView
     private val targetViews = mutableListOf<View>()
-    
+
     private var isClicking = false
     private var clickJob: Job? = null
+    private var clockJob: Job? = null
     private var timeOffset = 0L
-
-    // ذخیره مختصات برای زمان کلیک
-    private val clickPoints = mutableListOf<Pair<Float, Float>>()
 
     private fun parseTimeToMillis(timeStr: String): Long {
         val parts = timeStr.split(":", ".")
@@ -46,10 +46,26 @@ class FloatingService : Service() {
         super.onCreate()
         windowManager = getSystemService(WINDOW_SERVICE) as WindowManager
         setupControlPanel()
+        startFloatingClock()
+    }
+
+    private fun startFloatingClock() {
+        clockJob = CoroutineScope(Dispatchers.Main).launch {
+            val sdf = SimpleDateFormat("HH:mm:ss.SSS", Locale.getDefault())
+            while (isActive) {
+                val prefs = getSharedPreferences("ClickProPrefs", Context.MODE_PRIVATE)
+                val offset = prefs.getLong("timeOffset", 0L)
+                val now = System.currentTimeMillis() + offset
+                tvFloatingClock.text = "مرجع: " + sdf.format(Date(now))
+                delay(50)
+            }
+        }
     }
 
     private fun setupControlPanel() {
         panelView = LayoutInflater.from(this).inflate(R.layout.floating_layout, null)
+        tvFloatingClock = panelView.findViewById(R.id.tvFloatingClock)
+
         val params = WindowManager.LayoutParams(
             WindowManager.LayoutParams.WRAP_CONTENT,
             WindowManager.LayoutParams.WRAP_CONTENT,
@@ -58,33 +74,32 @@ class FloatingService : Service() {
             PixelFormat.TRANSLUCENT
         )
         params.gravity = Gravity.TOP or Gravity.START
-        params.x = 50
+        params.x = 40
         params.y = 150
         windowManager.addView(panelView, params)
 
         val btnAdd = panelView.findViewById<Button>(R.id.btnFloatAdd)
-        val btnRemove = panelView.findViewById<Button>(R.id.btnFloatRemove)
         val btnPlay = panelView.findViewById<Button>(R.id.btnFloatPlay)
-        val btnStop = panelView.findViewById<Button>(R.id.btnFloatStop)
         val btnExit = panelView.findViewById<Button>(R.id.btnFloatExit)
 
         btnAdd.setOnClickListener { addTargetPoint() }
-        btnRemove.setOnClickListener { removeTargetPoint() }
 
         btnPlay.setOnClickListener {
-            if (isClicking) return@setOnClickListener
+            if (isClicking) {
+                stopClicking()
+                return@setOnClickListener
+            }
             if (targetViews.isEmpty()) {
-                Toast.makeText(this, "ابتدا نقطه اضافه کنید", Toast.LENGTH_SHORT).show()
+                Toast.makeText(this, "ابتدا با دکمه + نقطه اضافه کنید", Toast.LENGTH_SHORT).show()
                 return@setOnClickListener
             }
             if (AutoClickService.instance == null) {
-                Toast.makeText(this, "دسترسی کلیک قطع است. به تنظیمات بروید", Toast.LENGTH_LONG).show()
+                Toast.makeText(this, "دسترسی کلیک خودکار قطع شده است", Toast.LENGTH_LONG).show()
                 return@setOnClickListener
             }
             startClicking()
         }
 
-        btnStop.setOnClickListener { stopClicking() }
         btnExit.setOnClickListener {
             stopClicking()
             stopSelf()
@@ -94,15 +109,21 @@ class FloatingService : Service() {
     }
 
     private fun addTargetPoint() {
+        if (targetViews.size >= 2) {
+            Toast.makeText(this, "حداکثر ۲ هدف مجاز است", Toast.LENGTH_SHORT).show()
+            return
+        }
+
         val targetView = TextView(this)
         targetView.text = "+"
         targetView.setTextColor(android.graphics.Color.WHITE)
-        targetView.textSize = 28f
+        targetView.textSize = 10f
         targetView.gravity = Gravity.CENTER
         targetView.setBackgroundResource(R.drawable.target_circle)
 
+        // قطر یک چهارم قطر قبلی (قبلاً 120px بود -> الان 30px)
         val params = WindowManager.LayoutParams(
-            120, 120,
+            30, 30,
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY else WindowManager.LayoutParams.TYPE_PHONE,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL,
             PixelFormat.TRANSLUCENT
@@ -121,9 +142,7 @@ class FloatingService : Service() {
             private var initialTouchY = 0f
 
             override fun onTouch(v: View?, event: MotionEvent): Boolean {
-                // اگر در حال کلیک هستیم، اجازه جابه‌جایی نده
-                if (isClicking) return false 
-                
+                if (isClicking) return false
                 when (event.action) {
                     MotionEvent.ACTION_DOWN -> {
                         initialX = params.x
@@ -144,74 +163,63 @@ class FloatingService : Service() {
         })
     }
 
-    private fun removeTargetPoint() {
-        if (targetViews.isNotEmpty()) {
-            val lastView = targetViews.removeAt(targetViews.size - 1)
-            windowManager.removeView(lastView)
-        }
-    }
-
     private fun startClicking() {
         val prefs = getSharedPreferences("ClickProPrefs", Context.MODE_PRIVATE)
         val interval = prefs.getLong("interval", 334L)
-        val startTimeStr = prefs.getString("startTime", "00:00:00.000") ?: "00:00:00.000"
-        val endTimeStr = prefs.getString("endTime", "23:59:59.999") ?: "23:59:59.999"
+        val start1Str = prefs.getString("startTime1", "08:44:58.000") ?: "08:44:58.000"
+        val start2Str = prefs.getString("startTime2", "08:44:59.000") ?: "08:44:59.000"
+        val endStr = prefs.getString("endTime", "08:45:05.000") ?: "08:45:05.000"
         timeOffset = prefs.getLong("timeOffset", 0L)
 
-        val targetMillis = parseTimeToMillis(startTimeStr)
-        val endMillis = parseTimeToMillis(endTimeStr)
+        val start1Millis = parseTimeToMillis(start1Str)
+        val start2Millis = parseTimeToMillis(start2Str)
+        val endMillis = parseTimeToMillis(endStr)
 
         isClicking = true
-        
-        // ۱. ذخیره مختصات و پنهان کردن کامل دایره‌ها
-        clickPoints.clear()
+        val btnPlay = panelView.findViewById<Button>(R.id.btnFloatPlay)
+        btnPlay.text = "⏹"
+
+        // ذخیره مختصات مرکز دایره‌ها قبل از نامرئی کردن
+        val clickPoints = mutableListOf<Pair<Float, Float>>()
         for (view in targetViews) {
             val location = IntArray(2)
             view.getLocationOnScreen(location)
             clickPoints.add(Pair(location[0] + view.width / 2f, location[1] + view.height / 2f))
-            
-            // پنهان کردن دایره (کاملاً نامرئی)
-            view.visibility = View.GONE 
+            view.visibility = View.INVISIBLE
         }
 
         Toast.makeText(this, "در انتظار زمان شروع...", Toast.LENGTH_SHORT).show()
 
         clickJob = CoroutineScope(Dispatchers.Default).launch {
-            // ۲. انتظار برای زمان شروع
             while (isClicking) {
-                val currentTime = System.currentTimeMillis() + timeOffset
                 val cal = Calendar.getInstance()
-                cal.timeInMillis = currentTime
-                val currentMillis = cal.get(Calendar.HOUR_OF_DAY) * 3600000L + cal.get(Calendar.MINUTE) * 60000L + cal.get(Calendar.SECOND) * 1000L + cal.get(Calendar.MILLISECOND)
+                cal.timeInMillis = System.currentTimeMillis() + timeOffset
+                val nowMillis = cal.get(Calendar.HOUR_OF_DAY) * 3600000L +
+                        cal.get(Calendar.MINUTE) * 60000L +
+                        cal.get(Calendar.SECOND) * 1000L +
+                        cal.get(Calendar.MILLISECOND)
 
-                if (currentMillis >= targetMillis) break
-                delay(1)
-            }
-
-            if (!isClicking) return@launch
-            withContext(Dispatchers.Main) {
-                Toast.makeText(this@FloatingService, "شروع کلیک!", Toast.LENGTH_SHORT).show()
-            }
-            
-            // تاخیر کوچک برای اینکه سیستم پنهان شدن دایره‌ها را پردازش کند
-            delay(100)
-
-            // ۳. حلقه کلیک
-            while (isClicking) {
-                val currentTime = System.currentTimeMillis() + timeOffset
-                val cal = Calendar.getInstance()
-                cal.timeInMillis = currentTime
-                val currentMillis = cal.get(Calendar.HOUR_OF_DAY) * 3600000L + cal.get(Calendar.MINUTE) * 60000L + cal.get(Calendar.SECOND) * 1000L + cal.get(Calendar.MILLISECOND)
-
-                if (currentMillis > endMillis) {
+                if (nowMillis > endMillis) {
                     withContext(Dispatchers.Main) { stopClicking() }
                     break
                 }
 
-                for (point in clickPoints) {
+                var didClick = false
+
+                for (i in clickPoints.indices) {
                     if (!isClicking) break
-                    AutoClickService.instance?.performClick(point.first, point.second)
-                    delay(interval)
+
+                    val targetStart = if (i == 0) start1Millis else start2Millis
+                    if (nowMillis >= targetStart) {
+                        didClick = true
+                        val point = clickPoints[i]
+                        AutoClickService.instance?.performClick(point.first, point.second)
+                        delay(interval)
+                    }
+                }
+
+                if (!didClick) {
+                    delay(1)
                 }
             }
         }
@@ -221,9 +229,10 @@ class FloatingService : Service() {
         if (isClicking) {
             isClicking = false
             clickJob?.cancel()
+            val btnPlay = panelView.findViewById<Button>(R.id.btnFloatPlay)
+            btnPlay.text = "▶"
             Toast.makeText(this, "عملیات متوقف شد", Toast.LENGTH_SHORT).show()
-            
-            // ۴. نمایش مجدد دایره‌ها برای تنظیم مجدد
+
             for (view in targetViews) {
                 view.visibility = View.VISIBLE
             }
@@ -261,6 +270,7 @@ class FloatingService : Service() {
     override fun onDestroy() {
         super.onDestroy()
         stopClicking()
+        clockJob?.cancel()
         if (::panelView.isInitialized) windowManager.removeView(panelView)
         for (view in targetViews) {
             windowManager.removeView(view)
