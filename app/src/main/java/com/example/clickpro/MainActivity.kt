@@ -40,11 +40,6 @@ class MainActivity : AppCompatActivity() {
         val etSec1 = findViewById<EditText>(R.id.etSec1)
         val etMs1 = findViewById<EditText>(R.id.etMs1)
 
-        val etHour2 = findViewById<EditText>(R.id.etHour2)
-        val etMin2 = findViewById<EditText>(R.id.etMin2)
-        val etSec2 = findViewById<EditText>(R.id.etSec2)
-        val etMs2 = findViewById<EditText>(R.id.etMs2)
-
         val etEndHour = findViewById<EditText>(R.id.etEndHour)
         val etEndMin = findViewById<EditText>(R.id.etEndMin)
         val etEndSec = findViewById<EditText>(R.id.etEndSec)
@@ -91,12 +86,6 @@ class MainActivity : AppCompatActivity() {
             val s1ms = etMs1.text.toString().toIntOrNull() ?: 0
             val start1Str = String.format("%02d:%02d:%02d.%03d", s1h, s1m, s1s, s1ms)
 
-            val s2h = etHour2.text.toString().toIntOrNull() ?: 8
-            val s2m = etMin2.text.toString().toIntOrNull() ?: 44
-            val s2s = etSec2.text.toString().toIntOrNull() ?: 57
-            val s2ms = etMs2.text.toString().toIntOrNull() ?: 200
-            val start2Str = String.format("%02d:%02d:%02d.%03d", s2h, s2m, s2s, s2ms)
-
             val eh = etEndHour.text.toString().toIntOrNull() ?: 8
             val em = etEndMin.text.toString().toIntOrNull() ?: 45
             val es = etEndSec.text.toString().toIntOrNull() ?: 5
@@ -107,14 +96,13 @@ class MainActivity : AppCompatActivity() {
             prefs.edit().apply {
                 putLong("interval", interval)
                 putString("startTime1", start1Str)
-                putString("startTime2", start2Str)
                 putString("endTime", endStr)
                 putLong("timeOffset", timeOffset)
                 apply()
             }
             Toast.makeText(
                 this,
-                "ذخیره شد:\nشروع۱=$start1Str\nشروع۲=$start2Str\nپایان=$endStr\nفاصله=${interval}ms",
+                "ذخیره شد:\nشروع=$start1Str\nپایان=$endStr\nفاصله=${interval}ms",
                 Toast.LENGTH_LONG
             ).show()
         }
