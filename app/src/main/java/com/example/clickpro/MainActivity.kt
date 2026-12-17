@@ -112,7 +112,11 @@ class MainActivity : AppCompatActivity() {
                 putLong("timeOffset", timeOffset)
                 apply()
             }
-            Toast.makeText(this, "تنظیمات ذخیره شد", Toast.LENGTH_SHORT).show()
+            Toast.makeText(
+                this,
+                "ذخیره شد:\nشروع۱=$start1Str\nشروع۲=$start2Str\nپایان=$endStr\nفاصله=${interval}ms",
+                Toast.LENGTH_LONG
+            ).show()
         }
 
         btnSelectTarget.setOnClickListener {
