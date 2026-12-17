@@ -6,9 +6,13 @@ import android.graphics.Path
 import android.os.Handler
 import android.os.Looper
 import android.view.accessibility.AccessibilityEvent
-import android.widget.Toast
+import java.util.concurrent.ConcurrentLinkedQueue
 
 class AutoClickService : AccessibilityService() {
+
+    private val handler = Handler(Looper.getMainLooper())
+    private val clickQueue = ConcurrentLinkedQueue<Pair<Float, Float>>()
+    private var isDispatching = false
 
     override fun onServiceConnected() {
         super.onServiceConnected()
@@ -19,25 +23,41 @@ class AutoClickService : AccessibilityService() {
     override fun onInterrupt() {}
 
     fun performClick(x: Float, y: Float) {
-        Handler(Looper.getMainLooper()).post {
-            val path = Path()
-            path.moveTo(x, y)
+        clickQueue.add(Pair(x, y))
+        handler.post { processNextClick() }
+    }
 
-            val gestureBuilder = GestureDescription.Builder()
-            gestureBuilder.addStroke(GestureDescription.StrokeDescription(path, 0, 10))
+    private fun processNextClick() {
+        if (isDispatching) return
+        val next = clickQueue.poll() ?: return
+        isDispatching = true
 
-            val result = dispatchGesture(gestureBuilder.build(), object : GestureResultCallback() {
-                override fun onCompleted(gestureDescription: GestureDescription?) {}
-                override fun onCancelled(gestureDescription: GestureDescription?) {
-                    Handler(Looper.getMainLooper()).post {
-                        Toast.makeText(instance, "خطا: سیستم اجازه کلیک نداد!", Toast.LENGTH_SHORT).show()
-                    }
-                }
-            }, null)
+        val x = next.first
+        val y = next.second
 
-            if (!result) {
-                Toast.makeText(instance, "خطا در ارسال دستور کلیک", Toast.LENGTH_SHORT).show()
+        val path = Path()
+        path.moveTo(x, y)
+        // طول مسیر بسیار کوچک (نیم پیکسل) تا مسیر خالی نباشد و کلیک دقیقاً روی مرکز ثبت شود
+        path.lineTo(x + 0.5f, y + 0.5f)
+
+        val gestureBuilder = GestureDescription.Builder()
+        gestureBuilder.addStroke(GestureDescription.StrokeDescription(path, 0, 10))
+
+        val dispatched = dispatchGesture(gestureBuilder.build(), object : GestureResultCallback() {
+            override fun onCompleted(gestureDescription: GestureDescription?) {
+                isDispatching = false
+                processNextClick()
             }
+
+            override fun onCancelled(gestureDescription: GestureDescription?) {
+                isDispatching = false
+                processNextClick()
+            }
+        }, handler)
+
+        if (!dispatched) {
+            isDispatching = false
+            handler.postDelayed({ processNextClick() }, 10)
         }
     }
 
