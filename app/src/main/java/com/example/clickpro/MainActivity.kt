@@ -83,18 +83,18 @@ class MainActivity : AppCompatActivity() {
         }
 
         btnConfirm.setOnClickListener {
-            val interval = etInterval.text.toString().toLongOrNull() ?: 334L
+            val interval = etInterval.text.toString().toLongOrNull() ?: 330L
 
             val s1h = etHour1.text.toString().toIntOrNull() ?: 8
             val s1m = etMin1.text.toString().toIntOrNull() ?: 44
-            val s1s = etSec1.text.toString().toIntOrNull() ?: 58
+            val s1s = etSec1.text.toString().toIntOrNull() ?: 57
             val s1ms = etMs1.text.toString().toIntOrNull() ?: 0
             val start1Str = String.format("%02d:%02d:%02d.%03d", s1h, s1m, s1s, s1ms)
 
             val s2h = etHour2.text.toString().toIntOrNull() ?: 8
             val s2m = etMin2.text.toString().toIntOrNull() ?: 44
-            val s2s = etSec2.text.toString().toIntOrNull() ?: 59
-            val s2ms = etMs2.text.toString().toIntOrNull() ?: 0
+            val s2s = etSec2.text.toString().toIntOrNull() ?: 57
+            val s2ms = etMs2.text.toString().toIntOrNull() ?: 200
             val start2Str = String.format("%02d:%02d:%02d.%03d", s2h, s2m, s2s, s2ms)
 
             val eh = etEndHour.text.toString().toIntOrNull() ?: 8
