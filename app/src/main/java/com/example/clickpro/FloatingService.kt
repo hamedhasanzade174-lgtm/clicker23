@@ -187,11 +187,13 @@ class FloatingService : Service() {
         val start1Millis = parseTimeToMillis(start1Str)
         val start2Millis = parseTimeToMillis(start2Str)
         val endMillis = parseTimeToMillis(endStr)
+        val nowAtStart = getNowMillis(timeOffset)
 
         isClicking = true
         val btnPlay = panelView.findViewById<Button>(R.id.btnFloatPlay)
         btnPlay.text = "⏹"
 
+        // محاسبه دقیق مرکز واقعی دایره و علامت + قبل از مخفی کردن
         val clickPoints = mutableListOf<Pair<Float, Float>>()
         for (view in targetViews) {
             val location = IntArray(2)
@@ -218,6 +220,11 @@ class FloatingService : Service() {
                 val point = clickPoints[i]
 
                 jobs += launch {
+                    // اگر زمان شروع خیلی گذشته باشد (بیشتر از ۵ ثانیه)، این هدف را اجرا نکن تا تست قاطی نشود
+                    if (startMillis < nowAtStart - 5000L) {
+                        return@launch
+                    }
+
                     var nextClickTime = startMillis
                     while (isActive && isClicking) {
                         val now = getNowMillis(timeOffset)
@@ -236,7 +243,7 @@ class FloatingService : Service() {
                 }
             }
 
-            // پیام دعا یک ثانیه قبل از شروع، بدون ایجاد تاخیر در حلقه کلیک
+            // پیام دعا یک ثانیه قبل از شروع هدف اول (بدون تاخیر در حلقه کلیک)
             launch {
                 var shown = false
                 while (isActive && isClicking) {
@@ -254,6 +261,13 @@ class FloatingService : Service() {
             }
 
             jobs.joinAll()
+
+            // پایان خودکار وقتی به زمان پایان برسیم
+            if (isClicking) {
+                Handler(Looper.getMainLooper()).post {
+                    stopClicking()
+                }
+            }
         }
     }
 
