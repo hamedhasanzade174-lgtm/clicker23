@@ -26,15 +26,18 @@ class FloatingService : Service() {
     private lateinit var windowManager: WindowManager
     private lateinit var panelView: View
     private lateinit var tvFloatingClock: TextView
-    private lateinit var tvStartMessage: TextView
     private val targetViews = mutableListOf<View>()
 
     private var isClicking = false
     private var clickJob: Job? = null
     private var clockJob: Job? = null
 
+    private val tzOffset: Int by lazy {
+        TimeZone.getDefault().getOffset(System.currentTimeMillis())
+    }
+
     private fun parseTimeToMillis(timeStr: String): Long {
-        val parts = timeStr.split(":", ".")
+        val parts = timeStr.trim().split(":", ".")
         if (parts.size < 4) return 0L
         val h = parts[0].toLongOrNull() ?: 0L
         val m = parts[1].toLongOrNull() ?: 0L
@@ -44,12 +47,7 @@ class FloatingService : Service() {
     }
 
     private fun getNowMillis(timeOffset: Long): Long {
-        val cal = Calendar.getInstance()
-        cal.timeInMillis = System.currentTimeMillis() + timeOffset
-        return cal.get(Calendar.HOUR_OF_DAY) * 3600000L +
-                cal.get(Calendar.MINUTE) * 60000L +
-                cal.get(Calendar.SECOND) * 1000L +
-                cal.get(Calendar.MILLISECOND)
+        return (System.currentTimeMillis() + timeOffset + tzOffset) % 86400000L
     }
 
     override fun onBind(intent: Intent?): IBinder? = null
@@ -77,7 +75,6 @@ class FloatingService : Service() {
     private fun setupControlPanel() {
         panelView = LayoutInflater.from(this).inflate(R.layout.floating_layout, null)
         tvFloatingClock = panelView.findViewById(R.id.tvFloatingClock)
-        tvStartMessage = panelView.findViewById(R.id.tvStartMessage)
 
         val params = WindowManager.LayoutParams(
             WindowManager.LayoutParams.WRAP_CONTENT,
@@ -132,6 +129,8 @@ class FloatingService : Service() {
         targetView.setTextColor(Color.WHITE)
         targetView.textSize = 14f
         targetView.gravity = Gravity.CENTER
+        targetView.includeFontPadding = false
+        targetView.setPadding(0, 0, 0, 0)
         targetView.setBackgroundResource(R.drawable.target_circle)
 
         val sizePx = (26 * resources.displayMetrics.density).toInt()
@@ -144,7 +143,7 @@ class FloatingService : Service() {
         )
         params.gravity = Gravity.TOP or Gravity.START
         params.x = 400
-        params.y = 800 + targetViews.size * 100
+        params.y = 800 + targetViews.size * 120
 
         windowManager.addView(targetView, params)
         targetViews.add(targetView)
@@ -195,30 +194,40 @@ class FloatingService : Service() {
 
         val clickPoints = mutableListOf<Pair<Float, Float>>()
         for (view in targetViews) {
-            val params = view.layoutParams as WindowManager.LayoutParams
-            val centerX = params.x + params.width / 2f
-            val centerY = params.y + params.height / 2f
+            val location = IntArray(2)
+            view.getLocationOnScreen(location)
+            val w = if (view.width > 0) view.width else view.layoutParams.width
+            val h = if (view.height > 0) view.height else view.layoutParams.height
+            val centerX = location[0] + w / 2f
+            val centerY = location[1] + h / 2f
             clickPoints.add(Pair(centerX, centerY))
-            view.visibility = View.INVISIBLE
+
+            val params = view.layoutParams as WindowManager.LayoutParams
+            params.flags = params.flags or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
+            windowManager.updateViewLayout(view, params)
+            view.visibility = View.GONE
         }
 
         Toast.makeText(this, "در انتظار زمان شروع...", Toast.LENGTH_SHORT).show()
 
         clickJob = CoroutineScope(Dispatchers.Default).launch {
-            val targetJobs = clickPoints.indices.map { i ->
-                launch {
-                    val startMillis = if (i == 0) start1Millis else start2Millis
-                    val point = clickPoints[i]
-                    var nextClickTime = startMillis
+            val jobs = mutableListOf<Job>()
 
+            for (i in clickPoints.indices) {
+                val startMillis = if (i == 0) start1Millis else start2Millis
+                val point = clickPoints[i]
+
+                jobs += launch {
+                    var nextClickTime = startMillis
                     while (isActive && isClicking) {
                         val now = getNowMillis(timeOffset)
                         if (now > endMillis) break
+
                         if (now >= nextClickTime) {
                             AutoClickService.instance?.performClick(point.first, point.second)
                             nextClickTime += interval
-                            if (nextClickTime <= now) {
-                                nextClickTime = now + interval
+                            while (nextClickTime <= now) {
+                                nextClickTime += interval
                             }
                         } else {
                             delay(1)
@@ -227,35 +236,24 @@ class FloatingService : Service() {
                 }
             }
 
+            // پیام دعا یک ثانیه قبل از شروع، بدون ایجاد تاخیر در حلقه کلیک
             launch {
-                var messageShown = false
-                var messageCleared = false
+                var shown = false
                 while (isActive && isClicking) {
                     val now = getNowMillis(timeOffset)
                     if (now > endMillis) break
-
-                    if (!messageShown && now >= start1Millis - 1000L) {
-                        messageShown = true
+                    if (!shown && now >= start1Millis - 1000L) {
+                        shown = true
                         Handler(Looper.getMainLooper()).post {
-                            tvStartMessage.text = "شروع کلیک إن شأء الله"
-                            tvStartMessage.visibility = View.VISIBLE
                             Toast.makeText(applicationContext, "شروع کلیک إن شأء الله", Toast.LENGTH_LONG).show()
-                        }
-                    }
-
-                    if (messageShown && !messageCleared && now >= start1Millis) {
-                        messageCleared = true
-                        Handler(Looper.getMainLooper()).post {
-                            tvStartMessage.visibility = View.GONE
                         }
                         break
                     }
-
                     delay(20)
                 }
             }
 
-            targetJobs.joinAll()
+            jobs.joinAll()
         }
     }
 
@@ -265,12 +263,12 @@ class FloatingService : Service() {
             clickJob?.cancel()
             val btnPlay = panelView.findViewById<Button>(R.id.btnFloatPlay)
             btnPlay.text = "▶"
-            Handler(Looper.getMainLooper()).post {
-                tvStartMessage.visibility = View.GONE
-            }
             Toast.makeText(this, "عملیات متوقف شد", Toast.LENGTH_SHORT).show()
 
             for (view in targetViews) {
+                val params = view.layoutParams as WindowManager.LayoutParams
+                params.flags = WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL
+                windowManager.updateViewLayout(view, params)
                 view.visibility = View.VISIBLE
             }
         }
