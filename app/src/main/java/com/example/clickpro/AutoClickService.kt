@@ -22,10 +22,8 @@ class AutoClickService : AccessibilityService() {
         Handler(Looper.getMainLooper()).post {
             val path = Path()
             path.moveTo(x, y)
-            path.lineTo(x, y)
 
             val gestureBuilder = GestureDescription.Builder()
-            // مدت زمان لمس 10 میلی‌ثانیه شد
             gestureBuilder.addStroke(GestureDescription.StrokeDescription(path, 0, 10))
 
             val result = dispatchGesture(gestureBuilder.build(), object : GestureResultCallback() {
