@@ -180,18 +180,17 @@ class FloatingService : Service() {
         val prefs = getSharedPreferences("ClickProPrefs", Context.MODE_PRIVATE)
         val interval = prefs.getLong("interval", 330L)
         val start1Str = prefs.getString("startTime1", "08:44:57.000") ?: "08:44:57.000"
-        val start2Str = prefs.getString("startTime2", "08:44:57.200") ?: "08:44:57.200"
         val endStr = prefs.getString("endTime", "08:45:05.000") ?: "08:45:05.000"
         val timeOffset = prefs.getLong("timeOffset", 0L)
 
         val start1Millis = parseTimeToMillis(start1Str)
-        val start2Millis = parseTimeToMillis(start2Str)
         val endMillis = parseTimeToMillis(endStr)
 
         isClicking = true
         val btnPlay = panelView.findViewById<Button>(R.id.btnFloatPlay)
         btnPlay.text = "⏹"
 
+        // محاسبه دقیق مرکز دایره و علامت +
         val clickPoints = mutableListOf<Pair<Float, Float>>()
         for (view in targetViews) {
             val location = IntArray(2)
@@ -208,61 +207,36 @@ class FloatingService : Service() {
             view.visibility = View.GONE
         }
 
-        Toast.makeText(
-            this,
-            "شروع۱=$start1Str | شروع۲=$start2Str | پایان=$endStr",
-            Toast.LENGTH_LONG
-        ).show()
+        Toast.makeText(this, "در انتظار زمان شروع...", Toast.LENGTH_SHORT).show()
 
         clickJob = CoroutineScope(Dispatchers.Default).launch {
-            val jobs = mutableListOf<Job>()
+            var nextClickTime = start1Millis
+            var shown = false
 
-            for (i in clickPoints.indices) {
-                val startMillis = if (i == 0) start1Millis else start2Millis
-                val point = clickPoints[i]
+            while (isActive && isClicking) {
+                val now = getNowMillis(timeOffset)
+                if (now > endMillis) break
 
-                jobs += launch {
-                    var nextClickTime = startMillis
-                    while (isActive && isClicking) {
-                        val now = getNowMillis(timeOffset)
-                        if (now > endMillis) break
-
-                        if (now >= nextClickTime) {
-                            AutoClickService.instance?.performClick(point.first, point.second)
-                            nextClickTime += interval
-                            while (nextClickTime <= now) {
-                                nextClickTime += interval
-                            }
-                        } else {
-                            delay(1)
-                        }
+                if (!shown && now >= start1Millis - 1000L) {
+                    shown = true
+                    Handler(Looper.getMainLooper()).post {
+                        Toast.makeText(applicationContext, "شروع کلیک إن شأء الله", Toast.LENGTH_LONG).show()
                     }
                 }
-            }
 
-            // پیام دعا یک ثانیه قبل از شروع هدف اول
-            launch {
-                var shown = false
-                while (isActive && isClicking) {
-                    val now = getNowMillis(timeOffset)
-                    if (now > endMillis) break
-                    if (!shown && now >= start1Millis - 1000L) {
-                        shown = true
-                        Handler(Looper.getMainLooper()).post {
-                            Toast.makeText(applicationContext, "شروع کلیک إن شأء الله", Toast.LENGTH_LONG).show()
-                        }
-                        break
+                if (now >= nextClickTime) {
+                    AutoClickService.instance?.performClicks(clickPoints)
+                    nextClickTime += interval
+                    while (nextClickTime <= now) {
+                        nextClickTime += interval
                     }
-                    delay(20)
+                } else {
+                    delay(1)
                 }
             }
-
-            jobs.joinAll()
 
             if (isClicking) {
-                Handler(Looper.getMainLooper()).post {
-                    stopClicking()
-                }
+                Handler(Looper.getMainLooper()).post { stopClicking() }
             }
         }
     }
