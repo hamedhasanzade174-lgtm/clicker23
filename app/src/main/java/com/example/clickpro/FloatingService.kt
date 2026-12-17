@@ -5,7 +5,9 @@ import android.content.Context
 import android.content.Intent
 import android.graphics.PixelFormat
 import android.os.Build
+import android.os.Handler
 import android.os.IBinder
+import android.os.Looper
 import android.view.Gravity
 import android.view.LayoutInflater
 import android.view.MotionEvent
@@ -28,7 +30,6 @@ class FloatingService : Service() {
     private var isClicking = false
     private var clickJob: Job? = null
     private var clockJob: Job? = null
-    private var timeOffset = 0L
 
     private fun parseTimeToMillis(timeStr: String): Long {
         val parts = timeStr.split(":", ".")
@@ -114,16 +115,15 @@ class FloatingService : Service() {
             return
         }
 
-        val targetView = TextView(this)
-        targetView.text = "+"
-        targetView.setTextColor(android.graphics.Color.WHITE)
-        targetView.textSize = 10f
-        targetView.gravity = Gravity.CENTER
+        // دایره ساده بدون علامت +
+        val targetView = View(this)
         targetView.setBackgroundResource(R.drawable.target_circle)
 
-        // قطر یک چهارم قطر قبلی (قبلاً 120px بود -> الان 30px)
+        // تبدیل 32dp به پیکسل (قطر حدود 5 میلی‌متر)
+        val sizePx = (32 * resources.displayMetrics.density).toInt()
+
         val params = WindowManager.LayoutParams(
-            30, 30,
+            sizePx, sizePx,
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY else WindowManager.LayoutParams.TYPE_PHONE,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL,
             PixelFormat.TRANSLUCENT
@@ -165,11 +165,11 @@ class FloatingService : Service() {
 
     private fun startClicking() {
         val prefs = getSharedPreferences("ClickProPrefs", Context.MODE_PRIVATE)
-        val interval = prefs.getLong("interval", 334L)
-        val start1Str = prefs.getString("startTime1", "08:44:58.000") ?: "08:44:58.000"
-        val start2Str = prefs.getString("startTime2", "08:44:59.000") ?: "08:44:59.000"
+        val interval = prefs.getLong("interval", 330L)
+        val start1Str = prefs.getString("startTime1", "08:44:57.000") ?: "08:44:57.000"
+        val start2Str = prefs.getString("startTime2", "08:44:57.200") ?: "08:44:57.200"
         val endStr = prefs.getString("endTime", "08:45:05.000") ?: "08:45:05.000"
-        timeOffset = prefs.getLong("timeOffset", 0L)
+        val timeOffset = prefs.getLong("timeOffset", 0L)
 
         val start1Millis = parseTimeToMillis(start1Str)
         val start2Millis = parseTimeToMillis(start2Str)
@@ -179,7 +179,6 @@ class FloatingService : Service() {
         val btnPlay = panelView.findViewById<Button>(R.id.btnFloatPlay)
         btnPlay.text = "⏹"
 
-        // ذخیره مختصات مرکز دایره‌ها قبل از نامرئی کردن
         val clickPoints = mutableListOf<Pair<Float, Float>>()
         for (view in targetViews) {
             val location = IntArray(2)
@@ -191,6 +190,11 @@ class FloatingService : Service() {
         Toast.makeText(this, "در انتظار زمان شروع...", Toast.LENGTH_SHORT).show()
 
         clickJob = CoroutineScope(Dispatchers.Default).launch {
+            val nextClickTimes = LongArray(clickPoints.size) { i ->
+                if (i == 0) start1Millis else start2Millis
+            }
+            var startToastShown = false
+
             while (isClicking) {
                 val cal = Calendar.getInstance()
                 cal.timeInMillis = System.currentTimeMillis() + timeOffset
@@ -204,21 +208,30 @@ class FloatingService : Service() {
                     break
                 }
 
-                var didClick = false
-
-                for (i in clickPoints.indices) {
-                    if (!isClicking) break
-
-                    val targetStart = if (i == 0) start1Millis else start2Millis
-                    if (nowMillis >= targetStart) {
-                        didClick = true
-                        val point = clickPoints[i]
-                        AutoClickService.instance?.performClick(point.first, point.second)
-                        delay(interval)
+                // نمایش متن دعا یک ثانیه قبل از شروع، به صورت غیرمسدودکننده (بدون تاخیر در کلیک)
+                if (!startToastShown && nowMillis >= start1Millis - 1000L) {
+                    startToastShown = true
+                    Handler(Looper.getMainLooper()).post {
+                        Toast.makeText(applicationContext, "شروع کلیک إن شأء الله", Toast.LENGTH_SHORT).show()
                     }
                 }
 
-                if (!didClick) {
+                var clickedSomething = false
+                for (i in clickPoints.indices) {
+                    if (!isClicking) break
+                    if (nowMillis >= nextClickTimes[i]) {
+                        val point = clickPoints[i]
+                        AutoClickService.instance?.performClick(point.first, point.second)
+                        clickedSomething = true
+
+                        nextClickTimes[i] += interval
+                        if (nextClickTimes[i] <= nowMillis) {
+                            nextClickTimes[i] = nowMillis + interval
+                        }
+                    }
+                }
+
+                if (!clickedSomething) {
                     delay(1)
                 }
             }
