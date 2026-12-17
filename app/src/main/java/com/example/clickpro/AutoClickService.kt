@@ -6,13 +6,10 @@ import android.graphics.Path
 import android.os.Handler
 import android.os.Looper
 import android.view.accessibility.AccessibilityEvent
-import java.util.concurrent.ConcurrentLinkedQueue
 
 class AutoClickService : AccessibilityService() {
 
     private val handler = Handler(Looper.getMainLooper())
-    private val clickQueue = ConcurrentLinkedQueue<Pair<Float, Float>>()
-    private var isDispatching = false
 
     override fun onServiceConnected() {
         super.onServiceConnected()
@@ -22,42 +19,24 @@ class AutoClickService : AccessibilityService() {
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {}
     override fun onInterrupt() {}
 
-    fun performClick(x: Float, y: Float) {
-        clickQueue.add(Pair(x, y))
-        handler.post { processNextClick() }
-    }
+    // کلیک روی یک یا دو نقطه: نقطه اول در 0ms و نقطه دوم دقیقاً 10ms بعد
+    fun performClicks(points: List<Pair<Float, Float>>) {
+        if (points.isEmpty()) return
+        handler.post {
+            val gestureBuilder = GestureDescription.Builder()
+            val duration = 10L
 
-    private fun processNextClick() {
-        if (isDispatching) return
-        val next = clickQueue.poll() ?: return
-        isDispatching = true
-
-        val x = next.first
-        val y = next.second
-
-        val path = Path()
-        path.moveTo(x, y)
-        // طول مسیر بسیار کوچک (نیم پیکسل) تا مسیر خالی نباشد و کلیک دقیقاً روی مرکز ثبت شود
-        path.lineTo(x + 0.5f, y + 0.5f)
-
-        val gestureBuilder = GestureDescription.Builder()
-        gestureBuilder.addStroke(GestureDescription.StrokeDescription(path, 0, 10))
-
-        val dispatched = dispatchGesture(gestureBuilder.build(), object : GestureResultCallback() {
-            override fun onCompleted(gestureDescription: GestureDescription?) {
-                isDispatching = false
-                processNextClick()
+            if (points.size == 1) {
+                val path1 = Path().apply { moveTo(points[0].first, points[0].second) }
+                gestureBuilder.addStroke(GestureDescription.StrokeDescription(path1, 0, duration))
+            } else {
+                val path1 = Path().apply { moveTo(points[0].first, points[0].second) }
+                val path2 = Path().apply { moveTo(points[1].first, points[1].second) }
+                gestureBuilder.addStroke(GestureDescription.StrokeDescription(path1, 0, duration))
+                gestureBuilder.addStroke(GestureDescription.StrokeDescription(path2, 10L, duration))
             }
 
-            override fun onCancelled(gestureDescription: GestureDescription?) {
-                isDispatching = false
-                processNextClick()
-            }
-        }, handler)
-
-        if (!dispatched) {
-            isDispatching = false
-            handler.postDelayed({ processNextClick() }, 10)
+            dispatchGesture(gestureBuilder.build(), null, null)
         }
     }
 
