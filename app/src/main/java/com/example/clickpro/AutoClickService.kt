@@ -34,7 +34,7 @@ class AutoClickService : AccessibilityService() {
                 val path2 = Path().apply { moveTo(points[1].first, points[1].second) }
                 gestureBuilder.addStroke(GestureDescription.StrokeDescription(path1, 0, duration))
                 // هدف دوم 60 میلی‌ثانیه بعد از هدف اول
-                gestureBuilder.addStroke(GestureDescription.StrokeDescription(path2, 100L, duration))
+                gestureBuilder.addStroke(GestureDescription.StrokeDescription(path2, 30L, duration))
             }
 
             dispatchGesture(gestureBuilder.build(), null, null)
