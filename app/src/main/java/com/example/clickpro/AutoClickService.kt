@@ -19,7 +19,7 @@ class AutoClickService : AccessibilityService() {
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {}
     override fun onInterrupt() {}
 
-    // کلیک روی یک یا دو نقطه: نقطه اول در 0ms و نقطه دوم دقیقاً 50ms بعد
+    // کلیک روی یک یا دو نقطه: نقطه اول در 0ms و نقطه دوم دقیقاً 60ms بعد
     fun performClicks(points: List<Pair<Float, Float>>) {
         if (points.isEmpty()) return
         handler.post {
@@ -33,7 +33,7 @@ class AutoClickService : AccessibilityService() {
                 val path1 = Path().apply { moveTo(points[0].first, points[0].second) }
                 val path2 = Path().apply { moveTo(points[1].first, points[1].second) }
                 gestureBuilder.addStroke(GestureDescription.StrokeDescription(path1, 0, duration))
-                // هدف دوم دقیقاً 50 میلی‌ثانیه بعد از شروع هدف اول
+                // هدف دوم 60 میلی‌ثانیه بعد از هدف اول
                 gestureBuilder.addStroke(GestureDescription.StrokeDescription(path2, 60L, duration))
             }
 
