@@ -34,12 +34,10 @@ class MainActivity : AppCompatActivity() {
         val btnSelectTarget = findViewById<Button>(R.id.btnSelectTarget)
 
         val etInterval = findViewById<EditText>(R.id.etInterval)
-
         val etHour1 = findViewById<EditText>(R.id.etHour1)
         val etMin1 = findViewById<EditText>(R.id.etMin1)
         val etSec1 = findViewById<EditText>(R.id.etSec1)
         val etMs1 = findViewById<EditText>(R.id.etMs1)
-
         val etEndHour = findViewById<EditText>(R.id.etEndHour)
         val etEndMin = findViewById<EditText>(R.id.etEndMin)
         val etEndSec = findViewById<EditText>(R.id.etEndSec)
@@ -78,17 +76,28 @@ class MainActivity : AppCompatActivity() {
         }
 
         btnConfirm.setOnClickListener {
+            // اعتبارسنجی: همه فیلدها باید توسط کاربر پر شده باشند
+            if (etInterval.text.isNullOrBlank() ||
+                etHour1.text.isNullOrBlank() || etMin1.text.isNullOrBlank() ||
+                etSec1.text.isNullOrBlank() || etMs1.text.isNullOrBlank() ||
+                etEndHour.text.isNullOrBlank() || etEndMin.text.isNullOrBlank() ||
+                etEndSec.text.isNullOrBlank() || etEndMs.text.isNullOrBlank()
+            ) {
+                Toast.makeText(this, "لطفاً همه زمان‌ها و فاصله را وارد کنید", Toast.LENGTH_SHORT).show()
+                return@setOnClickListener
+            }
+
             val interval = etInterval.text.toString().toLongOrNull() ?: 330L
 
-            val s1h = etHour1.text.toString().toIntOrNull() ?: 8
-            val s1m = etMin1.text.toString().toIntOrNull() ?: 44
-            val s1s = etSec1.text.toString().toIntOrNull() ?: 57
+            val s1h = etHour1.text.toString().toIntOrNull() ?: 0
+            val s1m = etMin1.text.toString().toIntOrNull() ?: 0
+            val s1s = etSec1.text.toString().toIntOrNull() ?: 0
             val s1ms = etMs1.text.toString().toIntOrNull() ?: 0
             val start1Str = String.format("%02d:%02d:%02d.%03d", s1h, s1m, s1s, s1ms)
 
-            val eh = etEndHour.text.toString().toIntOrNull() ?: 8
-            val em = etEndMin.text.toString().toIntOrNull() ?: 45
-            val es = etEndSec.text.toString().toIntOrNull() ?: 5
+            val eh = etEndHour.text.toString().toIntOrNull() ?: 0
+            val em = etEndMin.text.toString().toIntOrNull() ?: 0
+            val es = etEndSec.text.toString().toIntOrNull() ?: 0
             val ems = etEndMs.text.toString().toIntOrNull() ?: 0
             val endStr = String.format("%02d:%02d:%02d.%03d", eh, em, es, ems)
 
